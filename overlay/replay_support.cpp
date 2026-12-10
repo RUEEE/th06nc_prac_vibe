@@ -7,6 +7,7 @@
 #include "locale.h"
 #include "practice_menu.h"
 #include "imgui.h"
+#include "MinHook.h"
 
 #include <windows.h>
 
@@ -39,21 +40,14 @@ constexpr uint32_t kMenuRightInput = 0x80;
 constexpr size_t kMaximumReplayBytes = 64u * 1024u * 1024u;
 constexpr size_t kMaximumPracticePayloadBytes = 64u * 1024u;
 
-constexpr unsigned char kGameUpdatePrologue[14] = {
-    0x48, 0x89, 0x5C, 0x24, 0x10,
-    0x48, 0x89, 0x6C, 0x24, 0x18,
-    0x56, 0x57, 0x41, 0x56,
+constexpr unsigned char kGameUpdatePrologue[11] = {
+    0x40, 0x53, 0x55, 0x56, 0x57, 0x41, 0x54, 0x48, 0x83, 0xEC, 0x40,
 };
-constexpr unsigned char kResultInitializePrologue[15] = {
-    0x48, 0x89, 0x5C, 0x24, 0x18,
-    0x48, 0x89, 0x4C, 0x24, 0x08,
-    0x55, 0x56, 0x57, 0x41, 0x54,
+constexpr unsigned char kResultInitializePrologue[16] = {
+    0x48, 0x89, 0x5C, 0x24, 0x18, 0x48, 0x89, 0x6C, 0x24, 0x20, 0x56, 0x57, 0x41, 0x55, 0x41, 0x56,
 };
 constexpr unsigned char kReplayWritePrologue[16] = {
-    0x48, 0x89, 0x5C, 0x24, 0x20,
-    0x55, 0x56, 0x57,
-    0x41, 0x54, 0x41, 0x55,
-    0x41, 0x56, 0x41, 0x57,
+    0x48, 0x89, 0x5C, 0x24, 0x20, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57,
 };
 enum class PauseAction : int {
     None,
@@ -229,54 +223,28 @@ uint32_t RequiredReplayProtocol(const PracticeReplayConfig& config)
     return protocol;
 }
 
-void WriteAbsoluteJump(unsigned char* destination, const void* target)
-{
-    destination[0] = 0xFF;
-    destination[1] = 0x25;
-    *reinterpret_cast<uint32_t*>(destination + 2) = 0;
-    *reinterpret_cast<const void**>(destination + 6) = target;
-}
-
 template <size_t Size, typename Function>
 bool InstallDetour(GameAddress address,
     const unsigned char (&expected)[Size], const void* replacement,
     Function& original)
 {
-    static_assert(Size >= 14);
     auto* target = ResolveGameAddress<unsigned char>(address);
     if (!target || !IsGameAddressRangeValid(address, Size) ||
         std::memcmp(target, expected, Size) != 0)
         return false;
 
-    constexpr size_t trampolineSize = Size + 14;
-    auto* trampoline = static_cast<unsigned char*>(VirtualAlloc(nullptr,
-        trampolineSize, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
-    if (!trampoline)
+    const MH_STATUS initialized = MH_Initialize();
+    if (initialized != MH_OK && initialized != MH_ERROR_ALREADY_INITIALIZED)
         return false;
-    std::memcpy(trampoline, target, Size);
-    WriteAbsoluteJump(trampoline + Size, target + Size);
-
-    DWORD trampolineProtection = 0;
-    if (!VirtualProtect(trampoline, trampolineSize, PAGE_EXECUTE_READ,
-            &trampolineProtection)) {
-        VirtualFree(trampoline, 0, MEM_RELEASE);
+    void* trampoline = nullptr;
+    if (MH_CreateHook(target, const_cast<void*>(replacement), &trampoline) != MH_OK)
         return false;
-    }
-
-    DWORD targetProtection = 0;
-    if (!VirtualProtect(target, Size, PAGE_EXECUTE_READWRITE,
-            &targetProtection)) {
-        VirtualFree(trampoline, 0, MEM_RELEASE);
-        return false;
-    }
-    WriteAbsoluteJump(target, replacement);
-    if constexpr (Size > 14)
-        std::memset(target + 14, 0x90, Size - 14);
-    FlushInstructionCache(GetCurrentProcess(), target, Size);
-    DWORD ignored = 0;
-    VirtualProtect(target, Size, targetProtection, &ignored);
-
     original = reinterpret_cast<Function>(trampoline);
+    if (MH_EnableHook(target) != MH_OK) {
+        MH_RemoveHook(target);
+        original = nullptr;
+        return false;
+    }
     return true;
 }
 
@@ -551,7 +519,7 @@ int64_t __fastcall HookedGameUpdate(void* game)
     // after that advancement, so reading the edge there loses keyboard and
     // controller navigation intermittently.
     const auto* repeat =
-        ResolveGameAddress<uint16_t>(GameAddress::MenuInputRepeat);
+        ResolveGameAddress<uint32_t>(GameAddress::MenuInputRepeat);
     const auto pressed = [&](uint32_t mask, bool allowRepeat) {
         return input && previous && (*input & mask) != 0 &&
             (((*input ^ *previous) & mask) != 0 ||

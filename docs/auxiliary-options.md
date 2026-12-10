@@ -56,12 +56,10 @@ stores rather than continually rewriting the global:
 
 ## F5: Lock Time
 
-The enemy-update callback at RVA `+0x373B0` snapshots the global timeline at
-RVA `+0xBADF4C` and the local timer of each of the 256 enemy slots. After the
-native callback, the timeline and timers belonging to active slots are
-restored. Stages 1, 2, 4, and 5 retain the zxxsmart midboss-introduction
-exception that advances the timeline to the required interrupt point;
-otherwise an introduction could remain locked forever.
+F5 suppresses the enemy-local age store at RVA `+0x81DC1`, where the native
+update writes the incremented age to `enemy+0x4`. ECL instructions can still
+set that age directly. The stage dispatcher and its timeline increment run
+normally, so later waves appear at their scheduled frames.
 
 Time locking is scoped to an active enhanced-Practice run.
 
@@ -136,7 +134,7 @@ underlying implementations intentionally remain different:
 | Lock Bombs | NOPs the native Bomb decrement instruction | Snapshots the counter and restores it around player updates |
 | Lock Power | NOPs three confirmed death-path Power stores | Snapshots Power and restores it around player updates |
 | Auto Bomb | Diverts the native input check directly to the deathbomb-success branch; disabled in replay playback | Injects a logical Bomb edge while state is DIE; its timestamped option state is replayed by the fork |
-| Time Lock | Restores the timeline and active enemy-local timers around EnemyUpdate, including the midboss exception | Same algorithm |
+| Time Lock | Suppresses the native enemy-local age increment | Restores both timeline and local timers, with a midboss exception |
 | Persistent BGM | Sets and clears the native KeepBgm byte at enhanced-practice initialization boundaries | Sets the native KeepBgm byte for compatible practice restarts |
 
 F1-F7 match the reference ordering; this project retains Disable Bomb as F8.

@@ -3,6 +3,7 @@
 #include <tlhelp32.h>
 
 #include "../version.h"
+#include "../overlay/game_addresses.h"
 
 #include <algorithm>
 #include <array>
@@ -34,13 +35,11 @@ struct TargetSignature {
 // independent locations here prevents an unrelated x64 executable renamed to
 // th06nc.exe from receiving the DLL in the first place.
 constexpr TargetSignature kTargetSignatures[] = {
-    {L"action-input update", 0x12BE0,
+    {L"action-input update", GameRva(GameAddress::ActionInputUpdate),
         {0x48, 0x89, 0x74, 0x24, 0x20}, 5},
-    {L"player initialization", 0x3A9C0,
-        {0x48, 0x89, 0x5C, 0x24, 0x10,
-         0x48, 0x89, 0x6C, 0x24, 0x18,
-         0x48, 0x89, 0x74, 0x24, 0x20}, 15},
-    {L"keyboard update", 0xAE180,
+    {L"player initialization", GameRva(GameAddress::PlayerInitialize),
+        {0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x89, 0x6C, 0x24, 0x18, 0x48, 0x89, 0x74, 0x24, 0x20}, 15},
+    {L"keyboard update", GameRva(GameAddress::KeyboardUpdate),
         {0x48, 0x89, 0x5C, 0x24, 0x10}, 5},
 };
 
@@ -116,7 +115,8 @@ bool IsTarget64Bit(HANDLE process)
 }
 
 std::optional<uintptr_t> RemoteModuleBase(DWORD pid, const wchar_t* moduleName,
-    int maximumAttempts = 1, DWORD* failureError = nullptr, HANDLE process = nullptr)
+    int maximumAttempts = 1, DWORD* failureError = nullptr, HANDLE process = nullptr,
+    std::wstring* modulePath = nullptr)
 {
     DWORD lastError = ERROR_MOD_NOT_FOUND;
     for (int attempt = 0; attempt < maximumAttempts; ++attempt) {
@@ -140,6 +140,8 @@ std::optional<uintptr_t> RemoteModuleBase(DWORD pid, const wchar_t* moduleName,
                     if (_wcsicmp(module.szModule, moduleName) == 0) {
                         const uintptr_t result =
                             reinterpret_cast<uintptr_t>(module.modBaseAddr);
+                        if (modulePath)
+                            *modulePath = module.szExePath;
                         CloseHandle(snapshot);
                         if (failureError)
                             *failureError = ERROR_SUCCESS;
@@ -162,13 +164,8 @@ std::optional<uintptr_t> RemoteModuleBase(DWORD pid, const wchar_t* moduleName,
     return std::nullopt;
 }
 
-bool IsAlreadyInjected(DWORD pid)
-{
-    return RemoteModuleBase(pid, kOverlayDllName, 3).has_value();
-}
-
 bool ValidateTargetExecutable(HANDLE process, DWORD pid, std::wstring& imagePath,
-    std::wstring& error)
+    std::wstring& error, bool checkSignatures = true)
 {
     if (!QueryProcessImagePath(process, imagePath)) {
         error = L"QueryFullProcessImageNameW: " + Win32Error();
@@ -199,6 +196,28 @@ bool ValidateTargetExecutable(HANDLE process, DWORD pid, std::wstring& imagePath
         }
         return false;
     }
+
+    IMAGE_DOS_HEADER dos{};
+    IMAGE_NT_HEADERS64 nt{};
+    SIZE_T headerBytes = 0;
+    if (!ReadProcessMemory(process, reinterpret_cast<const void*>(*moduleBase),
+            &dos, sizeof(dos), &headerBytes) || headerBytes != sizeof(dos) ||
+        dos.e_magic != IMAGE_DOS_SIGNATURE || dos.e_lfanew <= 0 ||
+        dos.e_lfanew > 0x1000 ||
+        !ReadProcessMemory(process,
+            reinterpret_cast<const void*>(*moduleBase + dos.e_lfanew),
+            &nt, sizeof(nt), &headerBytes) || headerBytes != sizeof(nt) ||
+        nt.Signature != IMAGE_NT_SIGNATURE ||
+        nt.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC ||
+        nt.FileHeader.TimeDateStamp != kSupportedGameTimestamp ||
+        nt.OptionalHeader.SizeOfImage != kSupportedGameImageSize) {
+        error = L"unsupported th06nc.exe build";
+        return false;
+    }
+
+    // The live code signatures can already contain this overlay's hooks.
+    if (!checkSignatures)
+        return true;
 
     for (const TargetSignature& signature : kTargetSignatures) {
         std::array<unsigned char, 15> actual{};
@@ -369,8 +388,30 @@ bool TryAttach(const std::filesystem::path& dllPath, DWORD onlyPid = 0,
         std::vector<DWORD>{onlyPid} : FindGameProcesses();
     std::vector<InjectionFailure> failures;
     for (const DWORD pid : candidates) {
-        if (IsAlreadyInjected(pid)) {
-            const std::wstring targetPath = QueryProcessImagePath(pid);
+        std::wstring loadedDllPath;
+        if (RemoteModuleBase(pid, kOverlayDllName, 3, nullptr, nullptr, &loadedDllPath)) {
+            std::wstring targetPath = QueryProcessImagePath(pid);
+            std::wstring error;
+            const HANDLE process = OpenProcess(
+                PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, FALSE, pid);
+            if (!process) {
+                failures.push_back({pid, std::move(targetPath),
+                    L"OpenProcess: " + Win32Error()});
+                continue;
+            }
+            const bool valid = ValidateTargetExecutable(process, pid, targetPath, error, false);
+            CloseHandle(process);
+            if (!valid) {
+                failures.push_back({pid, std::move(targetPath), std::move(error)});
+                continue;
+            }
+            std::error_code pathError;
+            if (!std::filesystem::equivalent(loadedDllPath, dllPath, pathError)) {
+                failures.push_back({pid, std::move(targetPath),
+                    L"another th06nc_test DLL is already loaded from " + loadedDllPath +
+                    L". Restart the game to load this build."});
+                continue;
+            }
             std::wcout << L"th06nc_test is already loaded.\n"
                 L"  Target PID:        " << pid << L"\n"
                 L"  Target executable: " <<

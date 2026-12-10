@@ -17,8 +17,10 @@ requests uninterrupted playback.
 Exit-and-save requests supervisor state 7. The hook at `ResultInitialize` temporarily
 initializes result state 9 and then selects state 10, reproducing TH06NC's
 native replay-save confirmation without adding a normal-run high score.
-Restart requests native state 12, so the existing common initializer reapplies
-the persistent Enhanced-Practice selection. Direct exit follows the original
+Restart requests native state 12. After teardown, the practice hook gives the
+common initializer the zero-based stage selection. The initializer increments
+it before choosing the stage assets and ECL. Enhanced-Practice replay loading
+uses the same convention. Direct exit follows the original
 non-replay Pause branch and requests supervisor state 1; it therefore returns
 to the normal menu without entering `ResultInitialize` or the Replay menu.
 

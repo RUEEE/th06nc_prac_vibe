@@ -23,58 +23,54 @@
 
 namespace {
 
-constexpr unsigned char kExpectedStageSelectorCall[5] = {
-    0xE8, 0x39, 0x12, 0x00, 0x00 // call th06nc.exe + 0x4D1F0
+constexpr unsigned char kExpectedStageSelectorCall[] = {
+    0xE8, 0x06, 0x13, 0x00, 0x00
 };
-constexpr unsigned char kExpectedStageSelectorPrologue[5] = {
-    0x48, 0x89, 0x5C, 0x24, 0x08 // mov [rsp+8], rbx
+
+constexpr unsigned char kExpectedStageSelectorPrologue[] = {
+    0x48, 0x89, 0x5C, 0x24, 0x08
 };
-constexpr unsigned char kExpectedPracticeConfirmTransitionCall[5] = {
-    0xE8, 0xF8, 0x18, 0x00, 0x00 // call th06nc.exe + 0x4DA80
+
+constexpr unsigned char kExpectedPracticeConfirmTransitionCall[] = {
+    0xE8, 0x76, 0x18, 0x00, 0x00
 };
-constexpr unsigned char kExpectedPracticeStageScoreDrawCall[5] = {
-    0xE8, 0x3B, 0x4C, 0xFB, 0xFF // call th06nc.exe + 0x9AA0
+
+constexpr unsigned char kExpectedPracticeStageScoreDrawCall[] = {
+    0xE8, 0x92, 0xBF, 0xFC, 0xFF
 };
-constexpr size_t kPlayerInitializePrologueSize = 15;
-constexpr unsigned char kExpectedPlayerInitializePrologue[kPlayerInitializePrologueSize] = {
-    0x48, 0x89, 0x5C, 0x24, 0x10,
-    0x48, 0x89, 0x6C, 0x24, 0x18,
-    0x48, 0x89, 0x74, 0x24, 0x20,
+
+constexpr unsigned char kExpectedPlayerInitializePrologue[] = {
+    0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x89, 0x6C, 0x24, 0x18, 0x48, 0x89, 0x74, 0x24, 0x20
 };
-constexpr unsigned char kExpectedStageBgmLoadCall[5] = {
-    0xE8, 0x60, 0x06, 0x04, 0x00 // call th06nc.exe + 0x7BC80
+
+constexpr unsigned char kExpectedStageBgmLoadCall[] = {
+    0xE8, 0xB1, 0x68, 0xFE, 0xFF
 };
-constexpr unsigned char kExpectedStageBackgroundFastForwardPrologue[5] = {
-    0x48, 0x89, 0x5C, 0x24, 0x08 // mov [rsp+8], rbx
+
+constexpr unsigned char kExpectedStageBackgroundPracticeCheck[] = {
+    0x80, 0x7F, 0x55, 0x00, 0x0F, 0x84, 0xB7, 0x00, 0x00, 0x00
 };
-constexpr unsigned char kExpectedStageBackgroundPracticeCheck[9] = {
-    0x80, 0xBF, 0x55, 0x09, 0x00, 0x00, 0x00, // cmp byte ptr [rdi+955], 0
-    0x74, 0x05                                // je past fast-forward call
+
+constexpr unsigned char kExpectedStageBackgroundSpecialPracticeCheck[] = {
+    0x80, 0x7F, 0x55, 0x00, 0x74, 0x7B
 };
-constexpr unsigned char kExpectedStageBackgroundFastForwardCall[5] = {
-    0xE8, 0x94, 0xC0, 0x03, 0x00 // call th06nc.exe + 0x77550
+
+constexpr unsigned char kExpectedSpellPracticeGuiCheck[] = {
+    0x40, 0x38, 0x3D, 0xEE, 0x64, 0x41, 0x00
 };
-constexpr unsigned char kExpectedStageBackgroundSpecialPracticeCheck[9] = {
-    0x80, 0xBF, 0x55, 0x09, 0x00, 0x00, 0x00, // cmp byte ptr [rdi+955], 0
-    0x74, 0x7C                                // je past Stage 6/Extra special setup
+
+constexpr unsigned char kExpectedStageTitlePracticeCheck[] = {
+    0x40, 0x38, 0x3D, 0x7B, 0x61, 0x41, 0x00
 };
-constexpr unsigned char kExpectedSpellPracticeGuiCheck[7] = {
-    0x80, 0x3D, 0x57, 0x40, 0x4B, 0x00, 0x00 // cmp byte ptr [+4F27B5], 0
+
+constexpr unsigned char kExpectedPlayerEntryPracticeCheck[] = {
+    0x40, 0x38, 0x3D, 0xF6, 0xAF, 0x40, 0x00
 };
-constexpr unsigned char kExpectedStageTitlePracticeCheck[9] = {
-    0x80, 0x3D, 0x4D, 0x3D, 0x4B, 0x00, 0x00, // cmp byte ptr [+4F27B5], 0
-    0x74, 0x34                                // je +0x34
-};
-constexpr unsigned char kExpectedPlayerEntryPracticeCheck[7] = {
-    0x80, 0x3D, 0x92, 0xA3, 0x48, 0x00, 0x00 // cmp byte ptr [+4F27B5], 0
-};
-constexpr unsigned char kExpectedPlayerStateDispatchRead[7] = {
-    0x0F, 0xB6, 0x87, 0x98, 0x78, 0x00, 0x00 // movzx eax, byte ptr [rdi+7898]
-};
+constexpr size_t kPlayerInitializePrologueSize = sizeof(kExpectedPlayerInitializePrologue);
 constexpr ptrdiff_t kPlayerStateOffset = 0x7898;
 constexpr ptrdiff_t kPlayerStateTimerOffset = 0x7858;
 constexpr ptrdiff_t kStageToBossBgmFieldOffset = 0x80;
-constexpr ptrdiff_t kBgmCurrentPathOffset = 0x29C;
+constexpr ptrdiff_t kBgmCurrentPathOffset = 0x4D;
 constexpr ULONGLONG kMenuHeartbeatTimeoutMs = 350;
 constexpr int kMaximumKnownStageCount = 7;
 constexpr uint32_t kMenuConfirmMask = 0x100; // Z / menu-confirm bit.
@@ -125,12 +121,13 @@ struct PracticeRuntime {
     bool runningBossBgm = false;
     void* bgmAudioState = nullptr;
     std::string initialBgmPath;
-    bool clearInitialPlayerStatePending = false;
 };
 
 PracticeParam g_practiceParam{};
 PracticeRuntime g_practiceRuntime{};
 PracticeHooks g_practiceHooks{};
+uint8_t g_practicePresentation = 0;
+uint8_t g_bossBackgroundPresentation = 0;
 
 template <typename T>
 T Exchange(T& target, T replacement)
@@ -181,9 +178,8 @@ bool IsActiveEnhancedPracticeRun()
         return false;
     const auto* nativeSpellFlag =
         ResolveGameAddress<uint8_t>(GameAddress::NativeSpellPracticeFlag);
-    // +4F27B4 is written too late for several first-load paths (stage title,
-    // player entry and background pre-advance). The enhanced session is
-    // latched at confirmation and cleared before a later non-practice init.
+    // Presentation also runs during loading, before the practice UI is visible.
+    // The enhanced session is latched at confirmation and cleared on exit.
     return !nativeSpellFlag || *nativeSpellFlag == 0;
 }
 
@@ -206,32 +202,6 @@ bool IsMainBossPracticeSelected()
     return IsActiveEnhancedPracticeRun() && IsMainBossJumpSelected();
 }
 
-uint8_t __fastcall ShouldUseNativePracticePresentation()
-{
-    const auto* nativeSpellFlag =
-        ResolveGameAddress<uint8_t>(GameAddress::NativeSpellPracticeFlag);
-    if (nativeSpellFlag && *nativeSpellFlag != 0)
-        return 1;
-    return IsActiveEnhancedPracticeRun() ? 1 : 0;
-}
-
-uint8_t __fastcall ReadPlayerStateForDispatch(void* player)
-{
-    if (!player)
-        return 0;
-    auto* bytes = static_cast<std::byte*>(player);
-    auto* state = reinterpret_cast<uint8_t*>(bytes + kPlayerStateOffset);
-    if (IsActiveEnhancedPracticeRun() &&
-        Exchange(g_practiceRuntime.clearInitialPlayerStatePending, false)) {
-        // The new executable can restore the entry state after its native
-        // initialization. Correct it at the first following state dispatch,
-        // then leave death/respawn and every later state transition untouched.
-        *state = 0;
-        *reinterpret_cast<int*>(bytes + kPlayerStateTimerOffset) = 0;
-    }
-    return *state;
-}
-
 int __fastcall HookedStageBgmLoad(void* audioState, const char* stageBgmPath)
 {
     // Each stage asset record stores its stage and Boss BGM paths 0x80 bytes
@@ -242,7 +212,7 @@ int __fastcall HookedStageBgmLoad(void* audioState, const char* stageBgmPath)
         selectedPath += kStageToBossBgmFieldOffset;
     const int result = g_practiceHooks.bgmLoad(audioState, selectedPath);
     if (audioState && IsActiveEnhancedPracticeRun()) {
-        // BgmLoad stores the normalized path it actually opened at +0x29C.
+        // BgmLoad stores the normalized path it actually opened.
         // Keep this practice entry path so retry can tell whether gameplay has
         // since switched from the stage track to the Boss track.
         const auto* currentPath = reinterpret_cast<const char*>(
@@ -315,68 +285,35 @@ void ApplyConfiguredPracticeResources()
     if (bombs) *bombs = static_cast<uint8_t>(g_practiceParam.bombs);
     if (initialLives) *initialLives = static_cast<uint8_t>(g_practiceParam.lives);
     if (initialBombs) *initialBombs = static_cast<uint8_t>(g_practiceParam.bombs);
-    if (score) *score = * score2 = g_practiceParam.score;
+    if (score) *score = g_practiceParam.score;
+    if (score2) *score2 = g_practiceParam.score;
     if (power) *power = static_cast<uint16_t>(g_practiceParam.power);
     if (graze) *graze = g_practiceParam.graze;
     if (pointItems)
         *pointItems = static_cast<uint16_t>(g_practiceParam.pointItems);
 }
 
-uint8_t __fastcall ShouldPreAdvanceStageBackground()
-{
-    const auto* nativeSpellFlag =
-        ResolveGameAddress<uint8_t>(GameAddress::NativeSpellPracticeFlag);
-    if (nativeSpellFlag && *nativeSpellFlag != 0)
-        return 1;
-    return IsMainBossPracticeSelected() ? 1 : 0;
-}
-
 uint8_t SelectNativeBossPresentationSpellId()
 {
-    using LoadSpellMetadataFn = void(__fastcall*)();
-    auto loadMetadata = reinterpret_cast<LoadSpellMetadataFn>(
-        ResolveGameAddress<void>(GameAddress::LoadSpellMetadata));
-    if (loadMetadata)
-        loadMetadata();
-
     const auto* count = ResolveGameAddress<int>(GameAddress::SpellMetadataCount);
     auto** tableAddress =
         ResolveGameAddress<std::byte*>(GameAddress::SpellMetadataTable);
-    const auto* stage = ResolveGameAddress<int>(GameAddress::CurrentStage);
     const auto* difficulty =
         ResolveGameAddress<int>(GameAddress::CurrentDifficulty);
-    if (!count || !tableAddress || !*tableAddress || !stage || !difficulty)
+    if (!count || !tableAddress || !*tableAddress || !difficulty)
         return 0xFF;
 
-    // The native Stage 6/Extra setup at +0x3B4DF loads eff06/eff07 only for
-    // cards whose metadata special flag is clear. Select such a real card from
-    // the active stage/difficulty rather than guessing a global spell ID.
+    // Stage 6 and Extra load their boss effects for a main-boss card.
+    const int stage = g_practiceParam.stage + 1;
     const std::byte* table = *tableAddress;
     for (int i = 0; i < *count; ++i) {
         const auto* meta = table + static_cast<size_t>(i) * 0x28;
-        if (static_cast<uint8_t>(meta[1]) == *stage &&
+        if (static_cast<uint8_t>(meta[1]) == stage &&
             static_cast<uint8_t>(meta[4]) == *difficulty &&
             static_cast<uint8_t>(meta[6]) == 0)
             return static_cast<uint8_t>(meta[0]);
     }
     return 0xFF;
-}
-
-void __fastcall HookedStageBackgroundFastForward()
-{
-    using FastForwardFn = void(__fastcall*)();
-    auto fastForward = reinterpret_cast<FastForwardFn>(
-        ResolveGameAddress<void>(GameAddress::StageBackgroundFastForward));
-    auto* spellId = ResolveGameAddress<uint8_t>(GameAddress::CurrentSpellId);
-    if (!fastForward)
-        return;
-
-    // Execute at the original +0x3B4B7 call site. The native implementation
-    // uses both CurrentSpellId here and the following +0x3B4DF special setup;
-    // keep the selected presentation ID in place for that second phase.
-    if (spellId && IsMainBossPracticeSelected())
-        *spellId = SelectNativeBossPresentationSpellId();
-    fastForward();
 }
 
 int __fastcall HookedPlayerInitialize(void* player)
@@ -386,12 +323,6 @@ int __fastcall HookedPlayerInitialize(void* player)
     // BGM/background decisions execute.
     const bool restoredPracticeReplay = PreparePracticeReplayPlayback();
     if (restoredPracticeReplay) {
-        if (auto* stage = ResolveGameAddress<int>(GameAddress::CurrentStage))
-            *stage = g_practiceParam.stage;
-        if (auto* difficulty =
-                ResolveGameAddress<int>(GameAddress::CurrentDifficulty))
-            *difficulty = g_practiceParam.stage == 6
-                ? 4 : std::clamp(g_practiceParam.difficulty, 0, 3);
         if (auto* practice =
                 ResolveGameAddress<uint8_t>(GameAddress::PracticeModeFlag))
             *practice = 1;
@@ -415,7 +346,6 @@ int __fastcall HookedPlayerInitialize(void* player)
         if ((practiceFlag && *practiceFlag == 0) ||
             (nativeSpellFlag && *nativeSpellFlag != 0)) {
             g_practiceRuntime.enhancedSessionActive = false;
-            g_practiceRuntime.clearInitialPlayerStatePending = false;
         }
     }
 
@@ -426,37 +356,52 @@ int __fastcall HookedPlayerInitialize(void* player)
         g_practiceRuntime.enhancedSessionActive && enhancedRestart &&
             g_practiceRuntime.restartBgmCompatible);
 
-    if (g_practiceRuntime.enhancedSessionActive && enhancedRestart) {
-        // State 12 may restore the old stage between the pause action and this
-        // callback. Reassert the edited selection immediately before native
-        // stage/ECL loading, and make the request visible to the earliest
-        // timeline callback created by that initialization.
+    const bool restartingEnhancedRun = g_practiceRuntime.enhancedSessionActive &&
+        enhancedRestart;
+    if (restoredPracticeReplay || restartingEnhancedRun) {
+        // The native initializer increments this index before looking up
+        // stage assets. Keep the zero-based selection until that increment.
         if (auto* stage = ResolveGameAddress<int>(GameAddress::CurrentStage))
             *stage = g_practiceParam.stage;
         if (auto* difficulty =
                 ResolveGameAddress<int>(GameAddress::CurrentDifficulty))
             *difficulty = g_practiceParam.stage == 6
                 ? 4 : std::clamp(g_practiceParam.difficulty, 0, 3);
+    }
+    if (restartingEnhancedRun) {
         ClearQueuedPracticeJump();
         QueueConfiguredPracticeJump();
     }
 
+    const auto* nativeSpellFlag =
+        ResolveGameAddress<uint8_t>(GameAddress::NativeSpellPracticeFlag);
+    const bool nativeSpellPractice = nativeSpellFlag && *nativeSpellFlag != 0;
+    const bool bossPractice = IsMainBossPracticeSelected();
+    g_practicePresentation = nativeSpellPractice || IsActiveEnhancedPracticeRun();
+    g_bossBackgroundPresentation = nativeSpellPractice || bossPractice;
+    auto* spellId = ResolveGameAddress<uint8_t>(GameAddress::CurrentSpellId);
+    const uint8_t savedSpellId = *spellId;
+    if (bossPractice)
+        *spellId = SelectNativeBossPresentationSpellId();
+
     const int result = g_practiceHooks.playerInitialize(player);
+    *spellId = savedSpellId;
+    g_practicePresentation = 0;
+    g_bossBackgroundPresentation = 0;
     if (result != 0) {
-        g_practiceRuntime.clearInitialPlayerStatePending = false;
         return result;
     }
 
     if (IsActiveEnhancedPracticeRun()) {
-        // Run after the whole +0x3A9C0 initializer. This is later than every
-        // native score/power/graze/point write and is shared by first entry
-        // and the in-game restart path through +0x3A810.
+        // The native initializer sets the starting resources on entry and retry.
         ApplyConfiguredPracticeResources();
         QueueConfiguredPracticeJump();
         g_practiceRuntime.runningStage = g_practiceParam.stage;
         g_practiceRuntime.runningBossBgm = IsMainBossJumpSelected();
         CapturePracticeReplayStart();
-        g_practiceRuntime.clearInitialPlayerStatePending = true;
+        auto* playerObject = ResolveGameAddress<std::byte>(GameAddress::PlayerObject);
+        *reinterpret_cast<uint8_t*>(playerObject + kPlayerStateOffset) = 0;
+        *reinterpret_cast<int*>(playerObject + kPlayerStateTimerOffset) = 0;
     } else {
         // A request normally gets consumed on the first timeline update. If
         // the player exits during the transition, discard it here before a
@@ -464,7 +409,6 @@ int __fastcall HookedPlayerInitialize(void* player)
         // For a non-replay normal/native-practice initialization this also
         // clears any unsaved Enhanced-Practice replay snapshot.
         CapturePracticeReplayStart();
-        g_practiceRuntime.clearInitialPlayerStatePending = false;
         ClearQueuedPracticeJump();
     }
     return result;
@@ -492,7 +436,7 @@ int __fastcall HookedPracticeMenuUi(void* rawMenu, int nativeStageCount)
             g_practiceParam.stage = ClampStage(
                 MenuField<int>(menu, PracticeMenuField::SelectedStage), stageCount);
         }
-        if (const auto* difficulty = ResolveGameAddress<int>(GameAddress::CurrentDifficulty);
+        if (const auto* difficulty = ResolveGameAddress<int>(GameAddress::MenuDifficulty);
             difficulty && *difficulty >= 0 && *difficulty <= 3) {
             // Stage 7 temporarily forces this global to Extra (4). Preserve
             // the last main-game difficulty instead of letting Extra leak
@@ -506,7 +450,7 @@ int __fastcall HookedPracticeMenuUi(void* rawMenu, int nativeStageCount)
     // follow the exact same edge/repeat behavior as the native selector.
     auto* current = ResolveGameAddress<uint32_t>(GameAddress::MenuInputCurrent);
     auto* previous = ResolveGameAddress<uint32_t>(GameAddress::MenuInputPrevious);
-    const auto* repeat = ResolveGameAddress<uint16_t>(GameAddress::MenuInputRepeat);
+    const auto* repeat = ResolveGameAddress<uint32_t>(GameAddress::MenuInputRepeat);
     uint32_t navigation = 0;
     const auto logicalNavigation = [&](uint32_t mask) {
         return current && previous && (*current & mask) != 0 &&
@@ -532,7 +476,7 @@ int __fastcall HookedPracticeMenuUi(void* rawMenu, int nativeStageCount)
         ClampStage(g_practiceParam.stage, stageCount);
 
     // The ImGui Start button injects the same confirm edge consumed directly
-    // after +0x4BFB2. Every device mapped to logical Confirm follows this path.
+    // after the stage selector. Every device mapped to Confirm follows this path.
     if (current && previous) {
         if (Exchange(g_practiceRuntime.startRequested, false)) {
             *current |= kMenuConfirmMask;
@@ -541,7 +485,7 @@ int __fastcall HookedPracticeMenuUi(void* rawMenu, int nativeStageCount)
         const bool confirming = (*current & kMenuConfirmMask) != 0 &&
             (*current & kMenuConfirmMask) != (*previous & kMenuConfirmMask);
         if (confirming) {
-            if (auto* difficulty = ResolveGameAddress<int>(GameAddress::CurrentDifficulty)) {
+            if (auto* difficulty = ResolveGameAddress<int>(GameAddress::MenuDifficulty)) {
                 *difficulty = g_practiceParam.stage == 6
                     ? 4
                     : g_practiceParam.difficulty;
@@ -549,7 +493,6 @@ int __fastcall HookedPracticeMenuUi(void* rawMenu, int nativeStageCount)
             const bool enhanced = g_practiceParam.practiceMode == 1;
             g_practiceRuntime.enhancedSessionActive = enhanced;
             g_practiceRuntime.enhancedInitialLoadPending = enhanced;
-            g_practiceRuntime.clearInitialPlayerStatePending = false;
             g_practiceRuntime.bgmAudioState = nullptr;
             g_practiceRuntime.initialBgmPath.clear();
             ResetBooksAttempt();
@@ -579,43 +522,20 @@ void __fastcall HookedPracticeConfirmTransition(
         return;
     }
 
-    // The native first Z press transitions into state 0x16 and waits for a
-    // second confirmation. Reproduce the second-Z path at +0x4C420 directly so
-    // its sound/fade bookkeeping is retained without ever showing that screen.
-    using QueueSoundFn = void(__fastcall*)(void* soundState, int soundId);
-    using FlushSoundsFn = void(__fastcall*)(void* soundState);
-    using StartFadeFn = void(__fastcall*)(int color, int frames);
-    auto queueSound = reinterpret_cast<QueueSoundFn>(
-        ResolveGameAddress<void>(GameAddress::MenuQueueSound));
-    auto flushSounds = reinterpret_cast<FlushSoundsFn>(
-        ResolveGameAddress<void>(GameAddress::MenuFlushSounds));
-    auto startFade = reinterpret_cast<StartFadeFn>(
-        ResolveGameAddress<void>(GameAddress::MenuStartFade));
-    void* soundState = ResolveGameAddress<void>(GameAddress::MenuSoundState);
-
-    if (!queueSound || !flushSounds || !startFade || !soundState) {
-        if (g_practiceHooks.menuTransition)
-            g_practiceHooks.menuTransition(rawMenu, nextState, transitionFlag);
-        return;
-    }
-
-    queueSound(soundState, 0x0A);
-    flushSounds(soundState);
-    startFade(0, 0x1E);
-
-    if (auto* exitFlag = ResolveGameAddress<uint8_t>(GameAddress::MenuExitFlag))
-        *exitFlag = 0;
-    const auto* specialFlag =
-        ResolveGameAddress<uint8_t>(GameAddress::MenuSoundSpecialFlag);
-    if (specialFlag && *specialFlag != 0) {
-        if (auto* pendingFlag =
-                ResolveGameAddress<uint8_t>(GameAddress::MenuSoundPendingFlag))
-            *pendingFlag = 1;
-        *reinterpret_cast<int*>(soundState) = 0x1E;
-        *reinterpret_cast<int*>(static_cast<std::byte*>(soundState) + 4) = 0x1E;
-    }
-
-    MenuField<int>(menu, PracticeMenuField::State) = 0x19;
+    // Preserve the native transition's bookkeeping, then use its fade-out path.
+    g_practiceHooks.menuTransition(rawMenu, nextState, transitionFlag);
+    using FlushSoundsFn = void(__fastcall*)(void*);
+    using StartFadeFn = void(__fastcall*)(int, int);
+    using StopBgmFn = int(__fastcall*)(void*, float);
+    reinterpret_cast<FlushSoundsFn>(
+        ResolveGameAddress<void>(GameAddress::MenuFlushSounds))(
+        ResolveGameAddress<void>(GameAddress::MenuSoundState));
+    reinterpret_cast<StartFadeFn>(
+        ResolveGameAddress<void>(GameAddress::MenuStartFade))(0, 30);
+    reinterpret_cast<StopBgmFn>(
+        ResolveGameAddress<void>(GameAddress::MenuStopBgm))(
+        ResolveGameAddress<void>(GameAddress::BgmAudioState), 0.5f);
+    MenuField<int>(menu, PracticeMenuField::State) = 26;
     MenuField<int>(menu, PracticeMenuField::TransitionFrame) = 0;
 }
 
@@ -759,331 +679,78 @@ bool PatchStageBgmLoadCall()
     return true;
 }
 
-bool PatchStageBackgroundPracticePath()
+template <size_t Size>
+bool PatchPresentationCheck(GameAddress address, const unsigned char (&expected)[Size],
+    const uint8_t* flag, size_t skip = 0)
 {
-    auto* check = ResolveGameAddress<unsigned char>(
-        GameAddress::StageBackgroundPracticeCheck);
-    auto* callSite = ResolveGameAddress<unsigned char>(
-        GameAddress::StageBackgroundFastForwardCall);
-    if (!check || !callSite || callSite != check + 9 ||
-        std::memcmp(check, kExpectedStageBackgroundPracticeCheck,
-            sizeof(kExpectedStageBackgroundPracticeCheck)) != 0 ||
-        std::memcmp(callSite, kExpectedStageBackgroundFastForwardCall,
-            sizeof(kExpectedStageBackgroundFastForwardCall)) != 0)
+    auto* site = ResolveGameAddress<unsigned char>(address);
+    if (!site || !IsGameAddressRangeValid(address, Size) ||
+        std::memcmp(site, expected, Size) != 0)
         return false;
 
-    auto* block = static_cast<unsigned char*>(AllocateNearAddress(check, 64));
-    if (!block)
-        return false;
-    unsigned char* checkRelay = block;
-    unsigned char* callRelay = block + 16;
-    WriteAbsoluteJump(checkRelay,
-        reinterpret_cast<void*>(ShouldPreAdvanceStageBackground));
-    WriteAbsoluteJump(callRelay,
-        reinterpret_cast<void*>(HookedStageBackgroundFastForward));
-
-    DWORD oldRelayProtection = 0;
-    if (!VirtualProtect(block, 64, PAGE_EXECUTE_READ, &oldRelayProtection)) {
-        VirtualFree(block, 0, MEM_RELEASE);
-        return false;
-    }
-    FlushInstructionCache(GetCurrentProcess(), block, 64);
-
-    const intptr_t checkRelative = reinterpret_cast<intptr_t>(checkRelay) -
-        (reinterpret_cast<intptr_t>(check) + 5);
-    const intptr_t callRelative = reinterpret_cast<intptr_t>(callRelay) -
-        (reinterpret_cast<intptr_t>(callSite) + 5);
-    if (checkRelative < std::numeric_limits<int32_t>::min() ||
-        checkRelative > std::numeric_limits<int32_t>::max() ||
-        callRelative < std::numeric_limits<int32_t>::min() ||
-        callRelative > std::numeric_limits<int32_t>::max()) {
-        VirtualFree(block, 0, MEM_RELEASE);
-        return false;
-    }
-
-    constexpr size_t patchSize =
-        sizeof(kExpectedStageBackgroundPracticeCheck) +
-        sizeof(kExpectedStageBackgroundFastForwardCall);
-    DWORD oldProtection = 0;
-    if (!VirtualProtect(check, patchSize, PAGE_EXECUTE_READWRITE,
-            &oldProtection)) {
-        VirtualFree(block, 0, MEM_RELEASE);
-        return false;
-    }
-
-    // Preserve the native branch shape, but admit enhanced main-Boss practice.
-    check[0] = 0xE8;
-    *reinterpret_cast<int32_t*>(check + 1) =
-        static_cast<int32_t>(checkRelative);
-    check[5] = 0x84;
-    check[6] = 0xC0;
-    check[7] = 0x74;
-    check[8] = 0x05;
-    callSite[0] = 0xE8;
-    *reinterpret_cast<int32_t*>(callSite + 1) =
-        static_cast<int32_t>(callRelative);
-    FlushInstructionCache(GetCurrentProcess(), check, patchSize);
-    DWORD ignored = 0;
-    VirtualProtect(check, patchSize, oldProtection, &ignored);
-    return true;
-}
-
-bool PatchStageBackgroundSpecialPracticeCheck()
-{
-    auto* check = ResolveGameAddress<unsigned char>(
-        GameAddress::StageBackgroundSpecialPracticeCheck);
-    if (!check || std::memcmp(check,
-            kExpectedStageBackgroundSpecialPracticeCheck,
-            sizeof(kExpectedStageBackgroundSpecialPracticeCheck)) != 0)
-        return false;
-
-    auto* relay = static_cast<unsigned char*>(AllocateNearAddress(check, 32));
+    constexpr size_t relaySize = 64;
+    auto* relay = static_cast<unsigned char*>(AllocateNearAddress(site, relaySize));
     if (!relay)
         return false;
-    WriteAbsoluteJump(relay,
-        reinterpret_cast<void*>(ShouldPreAdvanceStageBackground));
-
-    DWORD oldRelayProtection = 0;
-    if (!VirtualProtect(relay, 32, PAGE_EXECUTE_READ, &oldRelayProtection)) {
-        VirtualFree(relay, 0, MEM_RELEASE);
-        return false;
-    }
-    FlushInstructionCache(GetCurrentProcess(), relay, 32);
-
-    const intptr_t relative = reinterpret_cast<intptr_t>(relay) -
-        (reinterpret_cast<intptr_t>(check) + 5);
+    const auto relative = reinterpret_cast<intptr_t>(relay) -
+        reinterpret_cast<intptr_t>(site + 5);
     if (relative < std::numeric_limits<int32_t>::min() ||
         relative > std::numeric_limits<int32_t>::max()) {
         VirtualFree(relay, 0, MEM_RELEASE);
         return false;
     }
 
-    DWORD oldProtection = 0;
-    if (!VirtualProtect(check,
-            sizeof(kExpectedStageBackgroundSpecialPracticeCheck),
-            PAGE_EXECUTE_READWRITE, &oldProtection)) {
-        VirtualFree(relay, 0, MEM_RELEASE);
-        return false;
+    // Keep the native comparison active outside enhanced initialization.
+    const size_t compareSize = skip != 0 ? 4 : Size;
+    std::memcpy(relay, expected, compareSize);
+    if (skip == 0) {
+        const auto nativeFlag = ResolveGameAddress<uint8_t>(GameAddress::NativeSpellPracticeFlag);
+        const auto delta = reinterpret_cast<intptr_t>(nativeFlag) -
+            reinterpret_cast<intptr_t>(relay + compareSize);
+        if (delta < std::numeric_limits<int32_t>::min() ||
+            delta > std::numeric_limits<int32_t>::max()) {
+            VirtualFree(relay, 0, MEM_RELEASE);
+            return false;
+        }
+        const auto displacement = static_cast<int32_t>(delta);
+        std::memcpy(relay + 3, &displacement, sizeof(displacement));
     }
 
-    // Preserve the native +0x3B4DF branch, including its Stage 6/Extra
-    // eff06/eff07 loader, while treating enhanced Boss practice as native
-    // spell practice for presentation initialization only.
-    check[0] = 0xE8;
-    *reinterpret_cast<int32_t*>(check + 1) = static_cast<int32_t>(relative);
-    check[5] = 0x84;
-    check[6] = 0xC0;
-    check[7] = 0x74;
-    check[8] = 0x7C;
-    FlushInstructionCache(GetCurrentProcess(), check,
-        sizeof(kExpectedStageBackgroundSpecialPracticeCheck));
-    DWORD ignored = 0;
-    VirtualProtect(check,
-        sizeof(kExpectedStageBackgroundSpecialPracticeCheck),
-        oldProtection, &ignored);
-    return true;
-}
-
-bool PatchStageTitlePracticeCheck()
-{
-    auto* check = ResolveGameAddress<unsigned char>(
-        GameAddress::StageTitlePracticeCheck);
-    if (!check || std::memcmp(check, kExpectedStageTitlePracticeCheck,
-            sizeof(kExpectedStageTitlePracticeCheck)) != 0)
-        return false;
-
-    auto* relay = static_cast<unsigned char*>(AllocateNearAddress(check, 32));
-    if (!relay)
-        return false;
-    WriteAbsoluteJump(relay,
-        reinterpret_cast<void*>(ShouldUseNativePracticePresentation));
-
-    DWORD oldRelayProtection = 0;
-    if (!VirtualProtect(relay, 32, PAGE_EXECUTE_READ, &oldRelayProtection)) {
-        VirtualFree(relay, 0, MEM_RELEASE);
-        return false;
+    // Preserve rax and deliver the comparison flags to the native branch.
+    const unsigned char check[] = {
+        0x50, 0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, // push rax; mov rax, flag
+        0x80, 0x38, 0x00, 0x58,                   // cmp byte ptr [rax], 0; pop rax
+    };
+    relay[compareSize] = 0x75; // jne past the enhanced-practice comparison
+    relay[compareSize + 1] = sizeof(check);
+    auto* enhancedCheck = relay + compareSize + 2;
+    std::memcpy(enhancedCheck, check, sizeof(check));
+    const auto flagAddress = reinterpret_cast<uintptr_t>(flag);
+    std::memcpy(enhancedCheck + 3, &flagAddress, sizeof(flagAddress));
+    auto* jump = enhancedCheck + sizeof(check);
+    if (skip != 0) {
+        // These two comparisons were overwritten together with their je.
+        jump[0] = 0x75;
+        jump[1] = 14;
+        WriteAbsoluteJump(jump + 2, site + Size + skip);
+        jump += 16;
     }
-    FlushInstructionCache(GetCurrentProcess(), relay, 32);
-
-    const intptr_t relative = reinterpret_cast<intptr_t>(relay) -
-        (reinterpret_cast<intptr_t>(check) + 5);
-    if (relative < std::numeric_limits<int32_t>::min() ||
-        relative > std::numeric_limits<int32_t>::max()) {
-        VirtualFree(relay, 0, MEM_RELEASE);
-        return false;
-    }
+    WriteAbsoluteJump(jump, site + Size);
 
     DWORD oldProtection = 0;
-    if (!VirtualProtect(check, sizeof(kExpectedStageTitlePracticeCheck),
-            PAGE_EXECUTE_READWRITE, &oldProtection)) {
+    if (!VirtualProtect(relay, relaySize, PAGE_EXECUTE_READ, &oldProtection) ||
+        !VirtualProtect(site, Size, PAGE_EXECUTE_READWRITE, &oldProtection)) {
         VirtualFree(relay, 0, MEM_RELEASE);
         return false;
     }
-
-    // Use the native spell-practice title fast-forward branch.
-    check[0] = 0xE8;
-    *reinterpret_cast<int32_t*>(check + 1) = static_cast<int32_t>(relative);
-    check[5] = 0x84;
-    check[6] = 0xC0;
-    check[7] = 0x74;
-    check[8] = 0x34;
-    FlushInstructionCache(GetCurrentProcess(), check,
-        sizeof(kExpectedStageTitlePracticeCheck));
+    FlushInstructionCache(GetCurrentProcess(), relay, relaySize);
+    const auto displacement = static_cast<int32_t>(relative);
+    site[0] = 0xE9;
+    std::memcpy(site + 1, &displacement, sizeof(displacement));
+    std::memset(site + 5, 0x90, Size - 5);
+    FlushInstructionCache(GetCurrentProcess(), site, Size);
     DWORD ignored = 0;
-    VirtualProtect(check, sizeof(kExpectedStageTitlePracticeCheck),
-        oldProtection, &ignored);
-    return true;
-}
-
-bool PatchSpellPracticeGuiCheck()
-{
-    auto* check = ResolveGameAddress<unsigned char>(
-        GameAddress::SpellPracticeGuiCheck);
-    if (!check || std::memcmp(check, kExpectedSpellPracticeGuiCheck,
-            sizeof(kExpectedSpellPracticeGuiCheck)) != 0)
-        return false;
-
-    auto* relay = static_cast<unsigned char*>(AllocateNearAddress(check, 32));
-    if (!relay)
-        return false;
-    WriteAbsoluteJump(relay,
-        reinterpret_cast<void*>(ShouldUseNativePracticePresentation));
-
-    DWORD oldRelayProtection = 0;
-    if (!VirtualProtect(relay, 32, PAGE_EXECUTE_READ, &oldRelayProtection)) {
-        VirtualFree(relay, 0, MEM_RELEASE);
-        return false;
-    }
-    FlushInstructionCache(GetCurrentProcess(), relay, 32);
-
-    const intptr_t relative = reinterpret_cast<intptr_t>(relay) -
-        (reinterpret_cast<intptr_t>(check) + 5);
-    if (relative < std::numeric_limits<int32_t>::min() ||
-        relative > std::numeric_limits<int32_t>::max()) {
-        VirtualFree(relay, 0, MEM_RELEASE);
-        return false;
-    }
-
-    DWORD oldProtection = 0;
-    if (!VirtualProtect(check, sizeof(kExpectedSpellPracticeGuiCheck),
-            PAGE_EXECUTE_READWRITE, &oldProtection)) {
-        VirtualFree(relay, 0, MEM_RELEASE);
-        return false;
-    }
-
-    // Keep the original near JE at +7: false takes the normal GUI path,
-    // true enters the native spell-practice GUI initialization path.
-    check[0] = 0xE8;
-    *reinterpret_cast<int32_t*>(check + 1) = static_cast<int32_t>(relative);
-    check[5] = 0x84;
-    check[6] = 0xC0;
-    FlushInstructionCache(GetCurrentProcess(), check,
-        sizeof(kExpectedSpellPracticeGuiCheck));
-    DWORD ignored = 0;
-    VirtualProtect(check, sizeof(kExpectedSpellPracticeGuiCheck),
-        oldProtection, &ignored);
-    return true;
-}
-
-bool PatchPlayerEntryPracticeCheck()
-{
-    auto* check = ResolveGameAddress<unsigned char>(
-        GameAddress::PlayerEntryPracticeCheck);
-    if (!check || std::memcmp(check, kExpectedPlayerEntryPracticeCheck,
-            sizeof(kExpectedPlayerEntryPracticeCheck)) != 0)
-        return false;
-
-    auto* relay = static_cast<unsigned char*>(AllocateNearAddress(check, 32));
-    if (!relay)
-        return false;
-    WriteAbsoluteJump(relay,
-        reinterpret_cast<void*>(ShouldUseNativePracticePresentation));
-
-    DWORD oldRelayProtection = 0;
-    if (!VirtualProtect(relay, 32, PAGE_EXECUTE_READ, &oldRelayProtection)) {
-        VirtualFree(relay, 0, MEM_RELEASE);
-        return false;
-    }
-    FlushInstructionCache(GetCurrentProcess(), relay, 32);
-
-    const intptr_t relative = reinterpret_cast<intptr_t>(relay) -
-        (reinterpret_cast<intptr_t>(check) + 5);
-    if (relative < std::numeric_limits<int32_t>::min() ||
-        relative > std::numeric_limits<int32_t>::max()) {
-        VirtualFree(relay, 0, MEM_RELEASE);
-        return false;
-    }
-
-    DWORD oldProtection = 0;
-    if (!VirtualProtect(check, sizeof(kExpectedPlayerEntryPracticeCheck),
-            PAGE_EXECUTE_READWRITE, &oldProtection)) {
-        VirtualFree(relay, 0, MEM_RELEASE);
-        return false;
-    }
-
-    // Select the native spell-practice state=0/timer=0 entry path. The
-    // original JE immediately following these seven bytes remains intact.
-    check[0] = 0xE8;
-    *reinterpret_cast<int32_t*>(check + 1) = static_cast<int32_t>(relative);
-    check[5] = 0x84;
-    check[6] = 0xC0;
-    FlushInstructionCache(GetCurrentProcess(), check,
-        sizeof(kExpectedPlayerEntryPracticeCheck));
-    DWORD ignored = 0;
-    VirtualProtect(check, sizeof(kExpectedPlayerEntryPracticeCheck),
-        oldProtection, &ignored);
-    return true;
-}
-
-bool PatchPlayerStateDispatchRead()
-{
-    auto* read = ResolveGameAddress<unsigned char>(
-        GameAddress::PlayerStateDispatchRead);
-    if (!read || std::memcmp(read, kExpectedPlayerStateDispatchRead,
-            sizeof(kExpectedPlayerStateDispatchRead)) != 0)
-        return false;
-
-    auto* relay = static_cast<unsigned char*>(AllocateNearAddress(read, 32));
-    if (!relay)
-        return false;
-    // The native player pointer is held in RDI at +0x68AD2. Adapt it to the
-    // Win64 first-argument register before tail-jumping into the C++ helper.
-    relay[0] = 0x48;
-    relay[1] = 0x8B;
-    relay[2] = 0xCF; // mov rcx, rdi
-    WriteAbsoluteJump(relay + 3,
-        reinterpret_cast<void*>(ReadPlayerStateForDispatch));
-
-    DWORD oldRelayProtection = 0;
-    if (!VirtualProtect(relay, 32, PAGE_EXECUTE_READ, &oldRelayProtection)) {
-        VirtualFree(relay, 0, MEM_RELEASE);
-        return false;
-    }
-    FlushInstructionCache(GetCurrentProcess(), relay, 32);
-
-    const intptr_t relative = reinterpret_cast<intptr_t>(relay) -
-        (reinterpret_cast<intptr_t>(read) + 5);
-    if (relative < std::numeric_limits<int32_t>::min() ||
-        relative > std::numeric_limits<int32_t>::max()) {
-        VirtualFree(relay, 0, MEM_RELEASE);
-        return false;
-    }
-
-    DWORD oldProtection = 0;
-    if (!VirtualProtect(read, sizeof(kExpectedPlayerStateDispatchRead),
-            PAGE_EXECUTE_READWRITE, &oldProtection)) {
-        VirtualFree(relay, 0, MEM_RELEASE);
-        return false;
-    }
-    read[0] = 0xE8;
-    *reinterpret_cast<int32_t*>(read + 1) = static_cast<int32_t>(relative);
-    read[5] = 0x90;
-    read[6] = 0x90;
-    FlushInstructionCache(GetCurrentProcess(), read,
-        sizeof(kExpectedPlayerStateDispatchRead));
-    DWORD ignored = 0;
-    VirtualProtect(read, sizeof(kExpectedPlayerStateDispatchRead),
-        oldProtection, &ignored);
+    VirtualProtect(site, Size, oldProtection, &ignored);
     return true;
 }
 
@@ -1100,7 +767,7 @@ bool PatchNativePracticeUiSuppression()
             PAGE_EXECUTE_READWRITE, &oldProtection))
         return false;
 
-    // This is the sole text-renderer call used by the state-0x16 loop that
+    // This is the text-renderer call used by the practice menu loop that
     // prints "STAGE %d  %.9llu". Removing only this call preserves every
     // background, frame, title, cursor, and transition draw performed nearby.
     std::memset(callSite, 0x90, sizeof(kExpectedPracticeStageScoreDrawCall));
@@ -1222,48 +889,6 @@ bool InstallPracticeMenuHook()
 {
     if (g_practiceRuntime.hookStatus == PracticeHookStatusValue::Installed)
         return true;
-    if (!IsGameAddressRangeValid(GameAddress::PracticeStageSelectorCall,
-            sizeof(kExpectedStageSelectorCall)) ||
-        !IsGameAddressRangeValid(GameAddress::PracticeStageSelector,
-            sizeof(kExpectedStageSelectorPrologue)) ||
-        !IsGameAddressRangeValid(GameAddress::PracticeConfirmTransitionCall,
-            sizeof(kExpectedPracticeConfirmTransitionCall)) ||
-        !IsGameAddressRangeValid(GameAddress::StageBgmLoadCall,
-            sizeof(kExpectedStageBgmLoadCall)) ||
-        !IsGameAddressRangeValid(GameAddress::BgmLoad, 1) ||
-        !IsGameAddressRangeValid(GameAddress::StageBackgroundFastForward,
-            sizeof(kExpectedStageBackgroundFastForwardPrologue)) ||
-        !IsGameAddressRangeValid(GameAddress::StageBackgroundPracticeCheck,
-            sizeof(kExpectedStageBackgroundPracticeCheck)) ||
-        !IsGameAddressRangeValid(GameAddress::StageBackgroundFastForwardCall,
-            sizeof(kExpectedStageBackgroundFastForwardCall)) ||
-        !IsGameAddressRangeValid(
-            GameAddress::StageBackgroundSpecialPracticeCheck,
-            sizeof(kExpectedStageBackgroundSpecialPracticeCheck)) ||
-        !IsGameAddressRangeValid(GameAddress::SpellPracticeGuiCheck,
-            sizeof(kExpectedSpellPracticeGuiCheck)) ||
-        !IsGameAddressRangeValid(GameAddress::StageTitlePracticeCheck,
-            sizeof(kExpectedStageTitlePracticeCheck)) ||
-        !IsGameAddressRangeValid(GameAddress::PlayerEntryPracticeCheck,
-            sizeof(kExpectedPlayerEntryPracticeCheck)) ||
-        !IsGameAddressRangeValid(GameAddress::PlayerStateDispatchRead,
-            sizeof(kExpectedPlayerStateDispatchRead)) ||
-        !IsGameAddressRangeValid(GameAddress::PracticeStageScoreDrawCall,
-            sizeof(kExpectedPracticeStageScoreDrawCall))) {
-        g_practiceRuntime.hookStatus =
-            PracticeHookStatusValue::UnsupportedExecutable;
-        return false;
-    }
-    const auto* backgroundFastForward = ResolveGameAddress<unsigned char>(
-        GameAddress::StageBackgroundFastForward);
-    if (!backgroundFastForward ||
-        std::memcmp(backgroundFastForward,
-            kExpectedStageBackgroundFastForwardPrologue,
-            sizeof(kExpectedStageBackgroundFastForwardPrologue)) != 0) {
-        g_practiceRuntime.hookStatus =
-            PracticeHookStatusValue::UnsupportedExecutable;
-        return false;
-    }
     if (!PatchStageSelectorCall()) {
         const PracticeHookStatusValue failure = g_practiceRuntime.hookStatus;
         if (failure != PracticeHookStatusValue::AllocationFailed &&
@@ -1276,21 +901,24 @@ bool InstallPracticeMenuHook()
     const bool nativeUiSuppressionInstalled = PatchNativePracticeUiSuppression();
     const bool playerInitializeInstalled = PatchPlayerInitialize();
     const bool stageBgmLoadInstalled = PatchStageBgmLoadCall();
-    const bool stageBackgroundPathInstalled =
-        PatchStageBackgroundPracticePath();
-    const bool stageBackgroundSpecialInstalled =
-        PatchStageBackgroundSpecialPracticeCheck();
-    const bool spellPracticeGuiInstalled = PatchSpellPracticeGuiCheck();
-    const bool stageTitleCheckInstalled = PatchStageTitlePracticeCheck();
-    const bool playerEntryCheckInstalled = PatchPlayerEntryPracticeCheck();
-    const bool playerStateDispatchInstalled = PatchPlayerStateDispatchRead();
+    const bool stageBackgroundPathInstalled = PatchPresentationCheck(
+        GameAddress::StageBackgroundPracticeCheck, kExpectedStageBackgroundPracticeCheck,
+        &g_bossBackgroundPresentation, 0xB7);
+    const bool stageBackgroundSpecialInstalled = PatchPresentationCheck(
+        GameAddress::StageBackgroundSpecialPracticeCheck,
+        kExpectedStageBackgroundSpecialPracticeCheck, &g_bossBackgroundPresentation, 0x7B);
+    const bool spellPracticeGuiInstalled = PatchPresentationCheck(
+        GameAddress::SpellPracticeGuiCheck, kExpectedSpellPracticeGuiCheck, &g_practicePresentation);
+    const bool stageTitleCheckInstalled = PatchPresentationCheck(
+        GameAddress::StageTitlePracticeCheck, kExpectedStageTitlePracticeCheck, &g_practicePresentation);
+    const bool playerEntryCheckInstalled = PatchPresentationCheck(
+        GameAddress::PlayerEntryPracticeCheck, kExpectedPlayerEntryPracticeCheck, &g_practicePresentation);
     g_practiceRuntime.hookStatus =
         confirmBypassInstalled && nativeUiSuppressionInstalled &&
             playerInitializeInstalled && stageBgmLoadInstalled &&
             stageBackgroundPathInstalled && stageBackgroundSpecialInstalled &&
             spellPracticeGuiInstalled && stageTitleCheckInstalled &&
-            playerEntryCheckInstalled &&
-            playerStateDispatchInstalled
+            playerEntryCheckInstalled
         ? PracticeHookStatusValue::Installed
         : PracticeHookStatusValue::StageUiOnly;
     return true;
@@ -1333,7 +961,6 @@ void EndEnhancedPracticeRun()
     g_practiceRuntime.enhancedSessionActive = false;
     g_practiceRuntime.enhancedInitialLoadPending = false;
     g_practiceRuntime.enhancedRestartPending = false;
-    g_practiceRuntime.clearInitialPlayerStatePending = false;
     g_practiceRuntime.bgmAudioState = nullptr;
     g_practiceRuntime.initialBgmPath.clear();
     if (auto* practiceFlag =
@@ -1361,12 +988,6 @@ bool MarkEnhancedPracticeRestartPending()
         currentBgmMatchesEntry;
     g_practiceRuntime.restartBgmCompatible = compatible;
     g_practiceRuntime.enhancedRestartPending = true;
-    if (auto* stage = ResolveGameAddress<int>(GameAddress::CurrentStage))
-        *stage = g_practiceParam.stage;
-    if (auto* difficulty =
-            ResolveGameAddress<int>(GameAddress::CurrentDifficulty))
-        *difficulty = g_practiceParam.stage == 6
-            ? 4 : std::clamp(g_practiceParam.difficulty, 0, 3);
     return compatible;
 }
 
@@ -1440,7 +1061,6 @@ bool ImportPracticeReplayConfig(const PracticeReplayConfig& config)
 
     g_practiceRuntime.enhancedSessionActive = true;
     g_practiceRuntime.enhancedInitialLoadPending = true;
-    g_practiceRuntime.clearInitialPlayerStatePending = false;
     g_practiceRuntime.bgmAudioState = nullptr;
     g_practiceRuntime.initialBgmPath.clear();
     ResetBooksAttempt();
@@ -1471,9 +1091,9 @@ PausedPracticeUiResult DrawPracticeConfigurationEditorUi(bool pausedEditor,
     int spellNameShot = fakeShot;
     if (spellNameShot == 0) {
         const auto* character =
-            ResolveGameAddress<uint8_t>(GameAddress::CurrentCharacter);
+            ResolveGameAddress<uint8_t>(GameAddress::MenuCharacter);
         const auto* shotType =
-            ResolveGameAddress<uint8_t>(GameAddress::CurrentShotType);
+            ResolveGameAddress<uint8_t>(GameAddress::MenuShotType);
         if (character && shotType && *character <= 1 && *shotType <= 1)
             spellNameShot = static_cast<int>(*character) * 2 +
                 static_cast<int>(*shotType) + 1;
@@ -1500,7 +1120,7 @@ PausedPracticeUiResult DrawPracticeConfigurationEditorUi(bool pausedEditor,
         S(None), S(ReimuA), S(ReimuB), S(MarisaA), S(MarisaB),
     };
     const char* stage5Boss6ModeNames[] = {
-        S(DefaultPattern), S(FastPattern), S(SlowPattern),
+        S(DefaultPattern), S(SlowPattern),
     };
 
     if (!embedded) {
@@ -1720,11 +1340,11 @@ PausedPracticeUiResult DrawPracticeConfigurationEditorUi(bool pausedEditor,
                 const int patternModeRow = row++;
                 const bool patternModeFocused = beginRow(patternModeRow);
                 if (patternModeFocused && horizontal != 0)
-                    stage5Boss6Mode = WrapSelection(stage5Boss6Mode,
-                        horizontal, IM_ARRAYSIZE(stage5Boss6ModeNames));
-                ImGui::Combo(S(Mode), &stage5Boss6Mode,
-                    stage5Boss6ModeNames,
-                    IM_ARRAYSIZE(stage5Boss6ModeNames));
+                    stage5Boss6Mode = stage5Boss6Mode == 2 ? 0 : 2;
+                int movementMode = stage5Boss6Mode == 2 ? 1 : 0;
+                if (ImGui::Combo(S(Mode), &movementMode, stage5Boss6ModeNames,
+                        IM_ARRAYSIZE(stage5Boss6ModeNames)))
+                    stage5Boss6Mode = movementMode == 0 ? 0 : 2;
                 finishRow(patternModeRow);
             }
 

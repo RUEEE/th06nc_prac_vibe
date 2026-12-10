@@ -28,35 +28,35 @@ struct PatchSite {
 };
 
 constexpr PatchSite<2> kLivesBranch{
-    GameAddress::LivesGameOverBranch, {0x7F, 0x0C}, {0xEB, 0x0C}};
+    GameAddress::LivesGameOverBranch, {0x7F, 0x16}, {0xEB, 0x16}};
 constexpr PatchSite<2> kLivesDecrement{
     GameAddress::LivesDecrement, {0xFE, 0xC8}, {0x90, 0x90}};
 constexpr PatchSite<2> kBombDecrement{
     GameAddress::BombDecrement, {0xFE, 0xC9}, {0x90, 0x90}};
 constexpr PatchSite<7> kPowerFirstStore{
     GameAddress::PowerLossFirstStore,
-    {0x66, 0x89, 0x05, 0xD2, 0x92, 0x48, 0x00},
+    {0x66, 0x89, 0x05, 0xCB, 0xA8, 0x40, 0x00},
     {0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90}};
 constexpr PatchSite<8> kPowerClampStore{
     GameAddress::PowerLossClampStore,
-    {0x66, 0x44, 0x89, 0x3D, 0xC2, 0x92, 0x48, 0x00},
+    {0x66, 0x44, 0x89, 0x2D, 0xBB, 0xA8, 0x40, 0x00},
     {0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90}};
 constexpr PatchSite<7> kPowerSecondStore{
     GameAddress::PowerLossSecondStore,
-    {0x66, 0x89, 0x35, 0x6B, 0x91, 0x48, 0x00},
+    {0x66, 0x89, 0x35, 0x3B, 0xA8, 0x40, 0x00},
     {0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90}};
 constexpr PatchSite<7> kBulletDieStateStore{
     GameAddress::PlayerDieStoreBullet,
-    {0xC6, 0x83, 0x98, 0x78, 0x00, 0x00, 0x02},
-    {0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90}};
-constexpr PatchSite<7> kLaserDieStateStore{
-    GameAddress::PlayerDieStoreLaser,
-    {0xC6, 0x05, 0xF3, 0xBE, 0x49, 0x00, 0x02},
+    {0xC6, 0x87, 0x98, 0x78, 0x00, 0x00, 0x02},
     {0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90}};
 
-constexpr size_t kAutoBombInputCheckSize = 7;
-constexpr unsigned char kExpectedAutoBombInputCheck[kAutoBombInputCheckSize] = {
-    0x44, 0x8B, 0x1D, 0x6C, 0x62, 0xA0, 0x00, // mov r11d,[MenuInputCurrent]
+// Suppress the native write of the incremented enemy-local timer.
+constexpr PatchSite<3> kEnemyLocalTimerStore{
+    GameAddress::EnemyLocalTimerStore, {0x89, 0x43, 0x04}, {0x90, 0x90, 0x90}};
+
+constexpr size_t kAutoBombInputCheckSize = 6;
+constexpr unsigned char kExpectedAutoBombInputCheck[6] = {
+    0x8B, 0x15, 0xE2, 0x13, 0xB9, 0x00,
 };
 
 struct AuxiliaryRuntime {
@@ -71,7 +71,6 @@ struct AuxiliaryRuntime {
     bool noBomb = false;
     bool patchError = false;
     void* autoBombRelay = nullptr;
-    void* enemyUpdateTrampoline = nullptr;
     void* hudDrawTrampoline = nullptr;
 };
 
@@ -147,9 +146,8 @@ bool ApplyLives(bool enabled)
 
 bool ApplyInvincible(bool enabled)
 {
-    // These are the two DIE-state writes reached by bullet and laser
-    // collisions. Leave every other player state transition intact.
-    return SetPatchGroup(enabled, kBulletDieStateStore, kLaserDieStateStore);
+    // Bullet and laser collisions both reach this DIE-state write.
+    return SetPatchGroup(enabled, kBulletDieStateStore);
 }
 
 bool ApplyBombs(bool enabled)
@@ -161,71 +159,6 @@ bool ApplyPower(bool enabled)
 {
     return SetPatchGroup(enabled, kPowerFirstStore, kPowerClampStore,
         kPowerSecondStore);
-}
-
-using EnemyUpdateFn = int64_t(__fastcall*)(void*);
-
-int64_t __fastcall HookedEnemyUpdate(void* enemyManager)
-{
-    auto original = reinterpret_cast<EnemyUpdateFn>(
-        g_auxiliary.enemyUpdateTrampoline);
-    if (!original || !enemyManager)
-        return original ? original(enemyManager) : 0;
-
-    constexpr ptrdiff_t kFirstEnemy = 8;
-    constexpr ptrdiff_t kEnemyStride = 0x10B0;
-    constexpr ptrdiff_t kTimer = 4;
-    constexpr ptrdiff_t kActiveFlags = 0xBC;
-    constexpr int kEnemyCount = 256;
-    std::array<int, kEnemyCount> timers{};
-    auto* base = static_cast<std::byte*>(enemyManager);
-    auto* timeline = ResolveGameAddress<int>(GameAddress::TimelineFrame);
-    const bool locked = g_auxiliary.lockTime && timeline &&
-        IsEnhancedPracticeRunActive();
-    const int timelineBefore = locked ? *timeline : 0;
-    if (locked) {
-        for (int i = 0; i < kEnemyCount; ++i)
-            timers[i] = *reinterpret_cast<int*>(base + kFirstEnemy +
-                i * kEnemyStride + kTimer);
-    }
-
-    const int64_t result = original(enemyManager);
-    if (locked) {
-        *timeline = timelineBefore;
-        for (int i = 0; i < kEnemyCount; ++i) {
-            std::byte* enemy = base + kFirstEnemy + i * kEnemyStride;
-            if ((*reinterpret_cast<uint8_t*>(enemy + kActiveFlags) & 0x80) != 0)
-                *reinterpret_cast<int*>(enemy + kTimer) = timers[i];
-        }
-
-        // The original game's midboss waits need the global timeline to reach
-        // their interrupt point. This is the same exception used by the
-        // zxxsmart implementation; without it, Lock Time can strand a
-        // midboss introduction forever. Values are the mapped nc_ecl frames.
-        constexpr int starts[] = {1882, 2498, 0, 4058, 3274};
-        constexpr int lengths[] = {48 * 60, 32 * 60, 0, 40 * 60, 70 * 60};
-        constexpr int waits[] = {4 * 60, 15 * 60, 0, 12 * 60, 5 * 60};
-        const auto* stageAddress =
-            ResolveGameAddress<uint8_t>(GameAddress::CurrentStage);
-        const int stage = stageAddress ? static_cast<int>(*stageAddress) : -1;
-        if (stage >= 0 && stage < 5 && stage != 2 &&
-            timelineBefore >= starts[stage] &&
-            timelineBefore < starts[stage] + lengths[stage]) {
-            for (int i = 0; i < kEnemyCount; ++i) {
-                std::byte* enemy = base + kFirstEnemy + i * kEnemyStride;
-                const uint8_t active =
-                    *reinterpret_cast<uint8_t*>(enemy + kActiveFlags);
-                const uint8_t type =
-                    *reinterpret_cast<uint8_t*>(enemy + kActiveFlags + 1);
-                if ((active & 0x80) != 0 && (type & 0x08) != 0) {
-                    *timeline = std::max(timelineBefore,
-                        starts[stage] + waits[stage]);
-                    break;
-                }
-            }
-        }
-    }
-    return result;
 }
 
 void DrawAutoShootIndicator()
@@ -291,50 +224,6 @@ void WriteAbsoluteJump(unsigned char* destination, const void* target)
     destination[1] = 0x25;
     *reinterpret_cast<uint32_t*>(destination + 2) = 0;
     *reinterpret_cast<const void**>(destination + 6) = target;
-}
-
-bool InstallEnemyUpdateHook()
-{
-    if (g_auxiliary.enemyUpdateTrampoline)
-        return true;
-
-    constexpr std::array<unsigned char, 15> expected{
-        0x48, 0x8B, 0xC4, 0x48, 0x89, 0x48, 0x08,
-        0x53, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55};
-    auto* target = ResolveGameAddress<unsigned char>(GameAddress::EnemyUpdate);
-    if (!target || !IsGameAddressRangeValid(GameAddress::EnemyUpdate,
-            expected.size()) ||
-        std::memcmp(target, expected.data(), expected.size()) != 0)
-        return false;
-
-    constexpr size_t kTrampolineSize = 15 + 14;
-    auto* trampoline = static_cast<unsigned char*>(VirtualAlloc(nullptr,
-        kTrampolineSize, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
-    if (!trampoline)
-        return false;
-    std::memcpy(trampoline, target, expected.size());
-    WriteAbsoluteJump(trampoline + expected.size(), target + expected.size());
-
-    DWORD trampolineProtection = 0;
-    if (!VirtualProtect(trampoline, kTrampolineSize, PAGE_EXECUTE_READ,
-            &trampolineProtection)) {
-        VirtualFree(trampoline, 0, MEM_RELEASE);
-        return false;
-    }
-
-    DWORD targetProtection = 0;
-    if (!VirtualProtect(target, expected.size(), PAGE_EXECUTE_READWRITE,
-            &targetProtection)) {
-        VirtualFree(trampoline, 0, MEM_RELEASE);
-        return false;
-    }
-    g_auxiliary.enemyUpdateTrampoline = trampoline;
-    WriteAbsoluteJump(target, reinterpret_cast<void*>(HookedEnemyUpdate));
-    target[14] = 0x90;
-    FlushInstructionCache(GetCurrentProcess(), target, expected.size());
-    DWORD ignored = 0;
-    VirtualProtect(target, expected.size(), targetProtection, &ignored);
-    return true;
 }
 
 using HudDrawFn = void(__fastcall*)(void*);
@@ -429,9 +318,6 @@ void DrawNativePracticeCounters(void* hud)
     asciiState->color = previousColor;
 
     // spell history
-    // IsInSpellCard = 0xBADF60,
-    // IsInSpellPracticeMode = 0x4F27B5,
-    // SpellCardInfo = 0x4F27C8,
     if (*ResolveGameAddress<bool>(GameAddress::IsInSpellCard))
     {
         int spellid = *ResolveGameAddress<int>(GameAddress::SpellCardId);
@@ -518,10 +404,7 @@ bool InstallHudDrawHook()
         return true;
 
     constexpr std::array<unsigned char, 19> expected{
-        0x4C, 0x8B, 0xDC,                         // mov r11,rsp
-        0x55, 0x53,                               // push rbp / push rbx
-        0x49, 0x8D, 0xAB, 0x48, 0xFC, 0xFF, 0xFF,// lea rbp,[r11-3b8h]
-        0x48, 0x81, 0xEC, 0xA8, 0x04, 0x00, 0x00 // sub rsp,4a8h
+        0x4C, 0x8B, 0xDC, 0x55, 0x53, 0x49, 0x8D, 0xAB, 0x48, 0xFC, 0xFF, 0xFF, 0x48, 0x81, 0xEC, 0xA8, 0x04, 0x00, 0x00,
     };
     auto* target = ResolveGameAddress<unsigned char>(GameAddress::HudDraw);
     if (!target || !IsGameAddressRangeValid(GameAddress::HudDraw,
@@ -565,12 +448,13 @@ bool InstallHudDrawHook()
 
 bool InstallGameOverlayHook()
 {
-    const bool enemyInstalled = InstallEnemyUpdateHook();
+    const bool timeLockSupported = SiteHasBytes(kEnemyLocalTimerStore,
+        kEnemyLocalTimerStore.original);
     const bool hudInstalled = InstallHudDrawHook();
-    if (!enemyInstalled || !hudInstalled)
+    if (!timeLockSupported || !hudInstalled)
         g_auxiliary.patchError = true;
     if (g_auxiliary.autoBombRelay)
-        return enemyInstalled && hudInstalled;
+        return timeLockSupported && hudInstalled;
 
     auto* target = ResolveGameAddress<unsigned char>(
         GameAddress::AutoBombInputCheck);
@@ -578,7 +462,7 @@ bool InstallGameOverlayHook()
         GameAddress::AutoBombInputContinue);
     auto* deathBomb = ResolveGameAddress<unsigned char>(
         GameAddress::DeathBombBranch);
-    auto* actions = ResolveGameAddress<uint32_t>(GameAddress::MenuInputCurrent);
+    auto* actions = ResolveGameAddress<uint32_t>(GameAddress::GameplayInputCurrent);
     auto* playerState = ResolveGameAddress<uint8_t>(
         GameAddress::CurrentPlayerState);
     auto* replayMode = ResolveGameAddress<uint8_t>(
@@ -649,7 +533,7 @@ bool InstallGameOverlayHook()
 
     emitBytes({0x48, 0xB8});                  // mov rax, actions
     emitPointer(actions);
-    emitBytes({0x44, 0x8B, 0x18});           // mov r11d,[rax]
+    emitBytes({0x8B, 0x10});                 // mov edx,[rax]
     emitRelativeJump(continuation);
 
     DWORD oldBlockProtection = 0;
@@ -677,12 +561,11 @@ bool InstallGameOverlayHook()
     target[0] = 0xE9;
     *reinterpret_cast<int32_t*>(target + 1) = static_cast<int32_t>(relative);
     target[5] = 0x90;
-    target[6] = 0x90;
     FlushInstructionCache(GetCurrentProcess(), target, kAutoBombInputCheckSize);
     DWORD ignored = 0;
     VirtualProtect(target, kAutoBombInputCheckSize, oldProtection, &ignored);
     g_auxiliary.autoBombRelay = relay;
-    return enemyInstalled && hudInstalled;
+    return timeLockSupported && hudInstalled;
 }
 
 void UpdateGameOverlayState()
@@ -723,6 +606,10 @@ void UpdateGameOverlayState()
     const auto* lives = ResolveGameAddress<uint8_t>(GameAddress::CurrentLives);
     const bool livesPatchWanted = g_auxiliary.lockLives && lives && *lives == 0;
     if (!ApplyLives(livesPatchWanted))
+        g_auxiliary.patchError = true;
+
+    const bool timePatchWanted = g_auxiliary.lockTime && IsEnhancedPracticeRunActive();
+    if (!WriteSite(kEnemyLocalTimerStore, timePatchWanted))
         g_auxiliary.patchError = true;
 }
 

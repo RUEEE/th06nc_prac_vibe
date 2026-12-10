@@ -4,12 +4,32 @@
 
 # th06nc_prac_vibe
 
-**版本 / Version:** 0.4.1
+**版本 / Version:** 0.5.0
 **作者 / Author:** RUEEE (GPT used)
 
 [中文](#中文说明) | [English](#english)
 
+0.5.0 仅支持新版 Steam `th06nc.exe`（PE 时间戳 `0x6B1910DB`）。
+
+Version 0.5.0 supports the updated Steam `th06nc.exe` (PE timestamp
+`0x6B1910DB`) only.
+
 ## 更新日志 / Changelog
+
+### 0.5.0 — 2026-12-10
+
+- 适配新版 Steam 游戏，更新启动器的版本校验、练习器 Hook 地址和 ECL 跳转。
+- 第五关咲夜第六段的新版 ECL 默认采用快速循环，练习菜单提供「默认」和「慢速」。
+- 修复增强练习的 Esc → R 重试跳到下一关、Extra 重试崩溃的问题。
+- F5 锁时只冻结敌人的局部计时。关卡时间轴继续推进，后续出怪仍由 ECL 按时间调度。
+
+- Updated the launcher’s game-build validation, hook addresses, and ECL jumps
+  for the updated Steam executable.
+- Stage 5 Boss 6 uses the new ECL’s fast loop by default. The practice menu
+  offers Default and Slow.
+- Fixed Esc → R advancing to the next stage or crashing on Extra in Enhanced Practice.
+- F5 freezes enemy-local timers. The stage timeline keeps advancing, allowing
+  ECL to dispatch subsequent enemy waves on schedule.
 
 ### 0.4.1 — 2026-09-15（9.15）
 
@@ -274,7 +294,7 @@ ECL 修改前会验证关卡、文件大小和内容指纹，避免把某一面�
 - **F2 锁残：**只在残机已经为 0 时阻止疮痍，0 残之前保持原版体验。
 - **F3 锁 Bomb：**允许正常释放 Bomb，但不减少 Bomb 数量。
 - **F4 锁 Power：**阻止死亡流程中的多处 Power 减少写入。
-- **F5 锁时：**冻结 timeline 与活动敌人的局部计时器，并保留道中 Boss 登场所需的 timeline 例外。
+- **F5 锁时：**冻结敌人的局部计时，道中时间轴继续运行并按时出怪。
 - **F6 自动 Bomb：**在原版允许决死的模式中跳过 X 键边沿判断，直接进入原生决死分支；不伪造 Replay 输入。
 - **F7 永续 BGM：**使用游戏原生 `KeepBgm` 重开机制保持增强练习 BGM；退出练习时清除标志。
 - **F8 禁止丢 B：**仅移除实时游戏的 Bomb 逻辑输入，不影响菜单按键及 Replay 内已有的 Bomb。
@@ -454,8 +474,8 @@ Nonspell, Spell, and Frame.
 - **F2 Lock lives:** prevents game over only after lives are already zero.
 - **F3 Lock Bombs:** preserves Bomb count while retaining native Bomb behavior.
 - **F4 Lock Power:** blocks all confirmed death-path power-loss stores.
-- **F5 Lock Time:** freezes the timeline and active enemy-local timers while
-  retaining native midboss-introduction timeline exceptions.
+- **F5 Lock Time:** freezes enemy-local timers while the stage timeline continues
+  to advance and dispatch enemy spawns.
 - **F6 Auto-Bomb:** enters the native deathbomb success branch in modes where
   the game itself permits deathbombing, without synthesizing replay input.
 - **F7 Persistent BGM:** uses the game's native `KeepBgm` retry mechanism for

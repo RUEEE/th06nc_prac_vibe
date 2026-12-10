@@ -29,10 +29,9 @@ constexpr size_t kActionInputUpdatePrologueSize = 5;
 constexpr unsigned char kExpectedActionInputUpdatePrologue[kActionInputUpdatePrologueSize] = {
     0x48, 0x89, 0x74, 0x24, 0x20 // mov [rsp+20h], rsi
 };
-constexpr size_t kKeyboardActionMergePrologueSize = 6;
-constexpr unsigned char kExpectedKeyboardActionMergePrologue[
-    kKeyboardActionMergePrologueSize] = {
-    0x40, 0x53, 0x48, 0x83, 0xEC, 0x60 // push rbx / sub rsp,60h
+constexpr size_t kKeyboardActionMergePrologueSize = 5;
+constexpr unsigned char kExpectedKeyboardActionMergePrologue[kKeyboardActionMergePrologueSize] = {
+    0x48, 0x89, 0x5C, 0x24, 0x10
 };
 constexpr uint32_t kBombAction = 0x2;
 constexpr uint32_t kShootAction = 0x1;

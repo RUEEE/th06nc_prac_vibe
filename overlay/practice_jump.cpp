@@ -551,17 +551,12 @@ bool ApplyBossPatch(EclWriter& ecl, JumpEnum section, bool dialogue,
             ecl << pair{0x2538, 0x0} << pair{0x2548, 0x0};
             ECLSetTime(ecl, 0x4a2c, 0, 0);
             ECLStall(ecl, 0x4a3c);
-            // Sub62 movement-loop timing. Fast makes the unconditional jump
-            // occur at the earlier boundary; Slow delays the conditional
-            // branch to the later boundary. Default preserves both values.
-            if (stage5Boss6Mode == 1)
-            {
-                ecl << pair{0x6794, 114}; // jump(154, Sub62_512)
-            }
-            else if (stage5Boss6Mode == 2)
-            {
-                ecl << pair{0x6770, 154}; // jump_geq(114, Sub62_496)
-                ecl << pair{ 0x679C, 154 }; // jump(154, Sub62_512)
+            // The stock ECL now sets both branch target times to 114.
+            // Slow restores the later boundary for both movement directions.
+            if (stage5Boss6Mode == 2) {
+                ecl << pair{0x6770, 154}   // jump_geq target time
+                    << pair{0x6794, 154}   // jump target time
+                    << pair{0x679c, 154};  // destination animation time
             }
         }
         break;
@@ -853,12 +848,15 @@ int __fastcall HookedTimelineUpdate(void* enemyManager)
     if (kind != RequestKind::None && enemyManager) {
         const int stage = request.stage;
         int timelineTime = request.timelineTime;
-        bool ready = kind == RequestKind::Stage;
-        if (kind == RequestKind::Stage4Books) {
-            auto** eclSlot = ResolveGameAddress<std::byte*>(GameAddress::LoadedEclFile);
-            std::byte* eclData = eclSlot ? *eclSlot : nullptr;
-            if (ValidateLoadedEcl(eclData, 4)) {
-                EclWriter writer(eclData, kStageEclIdentity[3].size);
+        auto** eclSlot = ResolveGameAddress<std::byte*>(GameAddress::LoadedEclFile);
+        std::byte* eclData = eclSlot ? *eclSlot : nullptr;
+        bool ready = ValidateLoadedEcl(eclData, stage);
+        if (!ready) {
+            // The first update during a transition can still see the old stage.
+            g_practiceJumpRuntime.pending = request;
+        } else if (kind != RequestKind::Stage) {
+            EclWriter writer(eclData, kStageEclIdentity[stage - 1].size);
+            if (kind == RequestKind::Stage4Books) {
                 constexpr size_t kFirstBookArguments = 0xf2f8;
                 constexpr size_t kBookInstructionSize = 0x1c;
                 const unsigned fixedMask = request.bookFixedMask;
@@ -877,23 +875,11 @@ int __fastcall HookedTimelineUpdate(void* enemyManager)
                 }
                 ready = writer.valid();
             } else {
-                g_practiceJumpRuntime.pending = request;
-            }
-        } else if (kind == RequestKind::Boss) {
-            auto** eclSlot = ResolveGameAddress<std::byte*>(GameAddress::LoadedEclFile);
-            std::byte* eclData = eclSlot ? *eclSlot : nullptr;
-            if (ValidateLoadedEcl(eclData, stage)) {
-                EclWriter writer(eclData, kStageEclIdentity[stage - 1].size);
                 timelineTime = -1;
                 ready = ApplyBossPatch(writer,
                     request.jump, request.dialogue, request.fakeShot,
                     request.stage5Boss6Mode, request.bookFixedMask, request.bookX.data(), request.bookY.data(),
                     timelineTime);
-            } else {
-                // A transition can reach this hook once while the old ECL is
-                // still being torn down. Keep the request for the first update
-                // that exposes the selected stage's validated ECL buffer.
-                g_practiceJumpRuntime.pending = request;
             }
         }
         if (ready)

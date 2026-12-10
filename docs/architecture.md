@@ -99,8 +99,8 @@ discovery occurs later.
 
 ## Windows 7 import policy
 
-Both binaries declare `WINVER` and `_WIN32_WINNT` as Windows 7 (`0x0601`) while
-continuing to use the current `v143` toolset and Windows SDK. Release imports
+Both binaries declare `WINVER` and `_WIN32_WINNT` as Windows 7 (`0x0601`).
+The launcher uses the `v145` toolset, and the overlay uses `v143`. Release imports
 must be audited after toolset updates because a single unavailable hard import
 causes the Windows loader to reject the binary before any compatibility code
 can run.

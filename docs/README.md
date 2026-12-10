@@ -29,7 +29,8 @@ for re-auditing a future executable revision.
 
 ## Address notation and confidence
 
-The supported executable uses preferred image base `0x140000000`. Documents
+Version 0.5.0 targets the Steam x64 executable with PE timestamp `0x6B1910DB`
+and image size `0xFCB000`. Its preferred image base is `0x140000000`. Documents
 primarily use RVAs, written as `+0x...`; the corresponding preferred VA is
 `0x140000000 + RVA`. Runtime code must always use the actual module base.
 

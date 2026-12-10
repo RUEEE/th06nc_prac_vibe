@@ -28,19 +28,20 @@ constexpr unsigned char kExpectedBulletUpdatePrologue[kBulletUpdatePrologueSize]
     0x41, 0x54,                   // push r12
     0x41, 0x57                    // push r15
 };
-constexpr size_t kCollisionPrologueSize = 6;
+constexpr size_t kCollisionPrologueSize = 9;
 constexpr unsigned char kExpectedCollisionPrologue[kCollisionPrologueSize] = {
-    0x40, 0x53,                   // push rbx
-    0x48, 0x83, 0xEC, 0x70       // sub rsp, 70h
+    0x48, 0x83, 0xEC, 0x78, 0xF3, 0x41, 0x0F, 0x10, 0x18,
 };
 constexpr size_t kLaserCollisionPrologueSize = 7;
 constexpr unsigned char kExpectedLaserCollisionPrologue[kLaserCollisionPrologueSize] = {
     0x48, 0x8B, 0xC4,             // mov rax, rsp
     0x48, 0x89, 0x58, 0x08        // mov [rax+8], rbx
 };
-constexpr size_t kStageDrawPrologueSize = 5;
-constexpr unsigned char kExpectedStageDrawPrologue[kStageDrawPrologueSize] = {
-    0x48, 0x89, 0x5C, 0x24, 0x08 // mov [rsp+8], rbx
+constexpr unsigned char kExpectedStageDrawHighPrologue[] = {
+    0x40, 0x53, 0x48, 0x83, 0xEC, 0x50,
+};
+constexpr unsigned char kExpectedStageDrawLowPrologue[] = {
+    0x48, 0x89, 0x5C, 0x24, 0x08,
 };
 constexpr size_t kMaximumHitboxesPerFrame = 32768;
 constexpr size_t kBulletCount = 0x280;
@@ -645,7 +646,7 @@ bool InstallCollisionCaptureHook()
                     GameRva(GameAddress::LaserCollisionTest) +
                         kLaserCollisionPrologueSize),
                 GameRva(GameAddress::BulletManagerUpdate) + kBulletUpdatePrologueSize),
-            GameRva(GameAddress::StageDrawLow) + kStageDrawPrologueSize)) {
+            GameRva(GameAddress::StageDrawLow) + sizeof(kExpectedStageDrawLowPrologue))) {
         g_hitbox.hooks.status = CaptureStatus::UnsupportedExecutable;
         return false;
     }
@@ -683,19 +684,17 @@ bool InstallCollisionCaptureHook()
             kExpectedLaserCollisionPrologue, kLaserCollisionPrologueSize);
 
     const bool stageDrawHighMatches = std::memcmp(stageDrawHighTarget,
-        kExpectedStageDrawPrologue, kStageDrawPrologueSize) == 0;
+        kExpectedStageDrawHighPrologue, sizeof(kExpectedStageDrawHighPrologue)) == 0;
     const bool stageDrawLowMatches = std::memcmp(stageDrawLowTarget,
-        kExpectedStageDrawPrologue, kStageDrawPrologueSize) == 0;
+        kExpectedStageDrawLowPrologue, sizeof(kExpectedStageDrawLowPrologue)) == 0;
     const bool stageDrawHighInstalled = stageDrawHighMatches && InstallKnownPrologueDetour(
         stageDrawHighTarget, reinterpret_cast<void*>(FilterStageDrawHigh),
         reinterpret_cast<void**>(&g_hitbox.hooks.originalStageDrawHigh),
-        kExpectedStageDrawPrologue,
-        kStageDrawPrologueSize);
+        kExpectedStageDrawHighPrologue, sizeof(kExpectedStageDrawHighPrologue));
     const bool stageDrawLowInstalled = stageDrawLowMatches && InstallKnownPrologueDetour(
         stageDrawLowTarget, reinterpret_cast<void*>(FilterStageDrawLow),
         reinterpret_cast<void**>(&g_hitbox.hooks.originalStageDrawLow),
-        kExpectedStageDrawPrologue,
-        kStageDrawPrologueSize);
+        kExpectedStageDrawLowPrologue, sizeof(kExpectedStageDrawLowPrologue));
     if (stageDrawHighInstalled && stageDrawLowInstalled)
         g_hitbox.hooks.backgroundStatus = BackgroundStatus::Installed;
     else if (!stageDrawHighMatches || !stageDrawLowMatches)
